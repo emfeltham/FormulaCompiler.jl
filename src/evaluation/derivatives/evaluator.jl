@@ -225,7 +225,9 @@ function derivativeevaluator_ad(
     )
 
     input_vec = Vector{Float64}(undef, nvars)
-    var_columns = ntuple(i -> convert(Vector{Float64}, getproperty(data, vars[i])), nvars)
+    # The counterfactual vectors already hold each column as a Vector{Float64} (the column itself
+    # when it is one, else a converted copy); share it instead of converting a second time.
+    var_columns = ntuple(i -> counterfactuals[i].base::Vector{Float64}, nvars)
     g = DerivClosure(core)
     cfg = FCJacobianConfig(FC_AD_TAG, Float64, Val(chunk_len), nvars)
     ctx = JacobianContext(g, cfg, input_vec, var_columns)

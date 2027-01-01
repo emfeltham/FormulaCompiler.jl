@@ -177,7 +177,7 @@ function contrastevaluator(compiled, data, vars::Vector{Symbol})
     # level). Counterfactual categorical replacements are ref codes into the column's pool,
     # so the evaluator works on a copy of such columns with the missing model levels
     # appended. The caller's data is not modified or replaced.
-    data = _cover_model_levels(compiled, data, vars)
+    data = _cover_model_levels(compiled, _materialize_columns(data, vars), vars)
 
     # Preserve natural types for zero-allocation performance
     # Initialize with row=0 so CounterfactualVectors don't shadow actual data initially

@@ -404,23 +404,40 @@ function update_counterfactual_replacement!(
     return cv
 end
 
-# Handle TypedCounterfactualVector with Float64 base being updated with Dual
-# This occurs when large datasets use SentinelArrays.ChainedVector or other non-Vector types
-function update_counterfactual_replacement!(
-    cv::TypedCounterfactualVector{T, V},
-    replacement::D
-) where {T <: AbstractFloat, V <: AbstractVector{T}, D <: ForwardDiff.Dual}
-    # Extract the value from the Dual (ignoring partials since base type is Float64)
-    cv.replacement = ForwardDiff.value(replacement)
-    return cv
-end
+# There is deliberately no method that stores a Dual in a vector of plain numbers: keeping only
+# its value would drop the derivative and give a zero Jacobian column without an error.
 
 # Step 2.3: Backend-Specific Data Builder Functions
+
+"""
+    _materialize_column(col) -> AbstractVector
+
+`col` in the concrete storage the counterfactual vectors are specialized for: a numeric or Bool
+column that is not a `Vector` (a view, a range, a `BitVector`, the `ChainedVector` columns that
+CSV.jl returns when it parses with several threads, an Arrow column) is copied to a `Vector`, and
+a view or other wrapper of categorical values to a `CategoricalArray` with the same levels in the
+same order. Any other column, `Vector` and `CategoricalArray` included, is returned as is.
+"""
+_materialize_column(col::Union{Vector, CategoricalArray, CounterfactualVector}) = col
+function _materialize_column(col::AbstractVector{T}) where {T}
+    T <: Real && return convert(Vector{T}, col)
+    # `copy` keeps the pool (level order, unused levels); the CategoricalArray constructor sorts it
+    nonmissingtype(T) <: CategoricalValue && return copy(col)
+    return col
+end
+_materialize_column(col) = col
+
+# `data` with the columns `vars` materialized (the same object when there is nothing to do)
+function _materialize_columns(data::NamedTuple, vars)
+    replaced = [v => _materialize_column(getproperty(data, v)) for v in vars]
+    all(p -> last(p) === getproperty(data, first(p)), replaced) && return data
+    return merge(data, NamedTuple(replaced))
+end
 
 # Basic builder function (preserves original types - for FDEvaluator, ContrastEvaluator, and general use)
 function build_counterfactual_data(base::NamedTuple, vars::Vector{Symbol}, row::Int)
     counterfactual_vecs = map(vars) do var
-        col = getproperty(base, var)
+        col = _materialize_column(getproperty(base, var))
         counterfactualvector(col, row)
     end
 
@@ -434,7 +451,7 @@ end
 # Backend-specialized builder function (for ADEvaluator type stability)
 function build_counterfactual_data(base::NamedTuple, vars::Vector{Symbol}, row::Int, ::Type{T}) where T
     counterfactual_vecs = map(vars) do var
-        col = getproperty(base, var)
+        col = _materialize_column(getproperty(base, var))
         counterfactualvector(col, row, T)  # Converts numeric types to uniform T (e.g., Dual)
     end
 

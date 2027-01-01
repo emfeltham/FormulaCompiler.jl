@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] 1.5.1
+
+### Fixed
+
+- **Zero derivatives for columns that are not a `Vector` (silent wrong answer).** With the `:ad`
+  backend, the Jacobian column of a floating-point variable stored in any other vector type was
+  exactly zero, with no error: a view (`view(df, rows, :)`), a range, an Arrow column, and the
+  `SentinelArrays.ChainedVector` columns that CSV.jl 0.10 returns when it parses a file with
+  several threads. A method for the fallback counterfactual vector kept the value of the dual
+  number and dropped its derivative. It is removed, and `derivativeevaluator` and
+  `contrastevaluator` now copy such columns to a `Vector` (views of categorical columns to a
+  `CategoricalArray` with the same levels). Results for `Vector` columns are unchanged; `:fd` was
+  correct for floating-point columns.
+- `derivativeevaluator(:ad, ...)` converted a differentiated `Int` or `Float32` column to
+  `Float64` twice; it is now converted once.
+
 ## [1.5.0] - 2026-11-03
 
 ### Added
