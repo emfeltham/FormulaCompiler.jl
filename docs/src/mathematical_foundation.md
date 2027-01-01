@@ -188,11 +188,11 @@ During derivative computation, the evaluation chain maintains type homogeneity t
 
 **Manual Dual Path**
 
-Rather than using ForwardDiff's `jacobian!` and `gradient!` drivers (which contain allocation overhead for generality), FormulaCompiler implements a manual dual evaluation path:
+FormulaCompiler evaluates the dual numbers of ForwardDiff with its own driver instead of `jacobian!`. (With a preallocated configuration `jacobian!` also allocates nothing for up to 12 variables, and a small constant amount per call for more.) The driver works as follows:
 
 1. **Direct seeding**: Identity partials injected without driver overhead
 2. **In-place updates**: Cached dual data structures modified without rebuilding  
-3. **Single evaluation**: Compiled formula executed once on dual-typed data
+3. **Few evaluations**: Compiled formula executed once per row on dual-typed data for up to 12 variables, and in several passes for more
 4. **Direct extraction**: Partial derivatives read from dual results via simple loops
 
 This achieves the mathematical correctness of ForwardDiff with custom zero-allocation orchestration.
